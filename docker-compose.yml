@@ -1,0 +1,35 @@
+# Thin-section masking service.
+#
+#   docker compose up -d --build     # seed sample data, then start the API
+#   docker compose kill -s SIGKILL app   # force-stop (drill)
+#   docker compose up -d             # restart on the SAME volume -> recovery
+#
+# The API is served on http://localhost:8000 , interactive demo at /docs .
+# Sample data (image.raw + two 4 MiB mask samples) lives on the ./data
+# bind-mounted local volume and survives restarts.
+
+services:
+  seed:
+    build: .
+    command: ["python", "-m", "app.restore_frozen_image"]
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    restart: "no"
+
+  app:
+    build: .
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      DATA_DIR: /data
+      TEST_HOOKS: "1"   # enables /_test/arm crash points for the drill
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    # No auto-restart: the drill restarts the service explicitly after each
+    # force-stop so recovery timing is observable.
+    restart: "no"

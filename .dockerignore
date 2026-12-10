@@ -1,0 +1,6 @@
+.venv
+data
+.git
+scripts
+drill_results.json
+REPORT.md

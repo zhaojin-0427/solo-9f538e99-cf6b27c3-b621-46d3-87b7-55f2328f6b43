@@ -1,0 +1,155 @@
+{
+  "mode": "native",
+  "started_at": "2026-12-09T00:55:34+0000",
+  "budget_mib": 17,
+  "phases": {
+    "A": {
+      "h0_pristine": "412af5425a82653409fa25acbca63989ddee61f63ff4bca5be6984f85528e6d1",
+      "h_masked": "46092ce28d98e95680e5b356cc40bbe241e3ab5de0c7ea8396441e77854dca60",
+      "d1": {
+        "sha256": "412af5425a82653409fa25acbca63989ddee61f63ff4bca5be6984f85528e6d1",
+        "bytes": 134217728,
+        "version": "0",
+        "secs": 8.19
+      },
+      "d2": {
+        "sha256": "412af5425a82653409fa25acbca63989ddee61f63ff4bca5be6984f85528e6d1",
+        "bytes": 134217728,
+        "version": "0",
+        "secs": 0.28
+      },
+      "d3": {
+        "sha256": "46092ce28d98e95680e5b356cc40bbe241e3ab5de0c7ea8396441e77854dca60",
+        "bytes": 134217728,
+        "version": "1",
+        "secs": 0.23
+      },
+      "mask_response": {
+        "txid": "21ff888666604459abd65700d4f5e1af",
+        "state": "done",
+        "rects": [
+          {
+            "x": 512,
+            "y": 512,
+            "w": 2048,
+            "h": 1024
+          },
+          {
+            "x": 4096,
+            "y": 4096,
+            "w": 2048,
+            "h": 1024
+          }
+        ],
+        "version": 1
+      },
+      "mask_state_while_download_paused": {
+        "tx": {
+          "txid": "21ff888666604459abd65700d4f5e1af",
+          "state": "waiting",
+          "rects": "[{\"x\": 512, \"y\": 512, \"w\": 2048, \"h\": 1024}, {\"x\": 4096, \"y\": 4096, \"w\": 2048, \"h\": 1024}]",
+          "created_at": 1796777740.8445902,
+          "updated_at": 1796777740.8445902,
+          "note": null
+        },
+        "stats": {
+          "active_readers": 1,
+          "writer_active": false,
+          "waiting_writers": 1,
+          "version": 0,
+          "new_data_bytes": 61440,
+          "new_data_highwater_bytes": 61440
+        },
+        "at": 0.21
+      },
+      "concurrent_mask_rejected": 409,
+      "byte_check": {
+        "rows_with_nonzero_inside": 0,
+        "rows_differing_outside": 0
+      },
+      "docs_status": 200,
+      "gauge_peak_bytes": 8454144,
+      "external_peak_bytes": 8450048,
+      "new_data_peak_bytes": 8454144,
+      "new_data_peak_mib": 8.062
+    },
+    "B": {
+      "kill": "SIGKILL (self, armed mid_apply) while flushing rect 1 of 2",
+      "client_error_on_crash": "RemoteDisconnected('Remote end closed connection without response')",
+      "at_crash": {
+        "rect1_pixel": "0000",
+        "rect2_pixel": "7c5d",
+        "undo_log_bytes": 8388764,
+        "new_data_bytes": 8417280
+      },
+      "after_recovery": {
+        "image_sha256": "412af5425a82653409fa25acbca63989ddee61f63ff4bca5be6984f85528e6d1",
+        "download_sha256": "412af5425a82653409fa25acbca63989ddee61f63ff4bca5be6984f85528e6d1",
+        "matches_old_image": true,
+        "tx_state": "rolledback"
+      },
+      "gauge_peak_bytes": 8417280,
+      "external_peak_bytes": 8417280,
+      "new_data_peak_bytes": 8417280,
+      "new_data_peak_mib": 8.027
+    },
+    "C": {
+      "kill": "SIGKILL (external) immediately after 200 confirmation",
+      "confirmation": {
+        "txid": "1689a992f548430cb165db452a0959ee",
+        "state": "done",
+        "rects": [
+          {
+            "x": 512,
+            "y": 512,
+            "w": 2048,
+            "h": 1024
+          },
+          {
+            "x": 4096,
+            "y": 4096,
+            "w": 2048,
+            "h": 1024
+          }
+        ],
+        "version": 1
+      },
+      "after_recovery": {
+        "image_sha256": "46092ce28d98e95680e5b356cc40bbe241e3ab5de0c7ea8396441e77854dca60",
+        "download_sha256": "46092ce28d98e95680e5b356cc40bbe241e3ab5de0c7ea8396441e77854dca60",
+        "matches_new_image": true,
+        "tx_state": "done"
+      },
+      "gauge_peak_bytes": 8409088,
+      "external_peak_bytes": 8409088,
+      "new_data_peak_bytes": 8409088,
+      "new_data_peak_mib": 8.02
+    },
+    "D": {
+      "kill": "SIGKILL (self, armed after_commit) after durable commit, before checkpoint",
+      "at_crash": {
+        "db_state": "committed",
+        "undo_log_present": true,
+        "new_data_bytes": 8364032
+      },
+      "after_recovery": {
+        "image_sha256": "46092ce28d98e95680e5b356cc40bbe241e3ab5de0c7ea8396441e77854dca60",
+        "matches_new_image": true,
+        "tx_state": "done"
+      },
+      "gauge_peak_bytes": 8396800,
+      "external_peak_bytes": 8409088,
+      "new_data_peak_bytes": 8409088,
+      "new_data_peak_mib": 8.02
+    }
+  },
+  "new_data_peak_mib_per_phase": {
+    "A": 8.062,
+    "B": 8.027,
+    "C": 8.02,
+    "D": 8.02
+  },
+  "new_data_peak_mib_overall": 8.062,
+  "budget_ok": true,
+  "duration_secs": 28.6
+}
