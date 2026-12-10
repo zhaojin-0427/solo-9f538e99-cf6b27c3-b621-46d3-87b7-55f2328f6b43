@@ -11,7 +11,7 @@
 services:
   seed:
     build: .
-    command: ["python", "-m", "app.restore_frozen_image"]
+    command: ["python", "-m", "app.seed"]
     environment:
       DATA_DIR: /data
     volumes:

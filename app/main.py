@@ -103,9 +103,12 @@ def healthz():
 @app.get("/readyz")
 def readyz():
     s = _require_store()
+    if not getattr(s, "ready", False):
+        raise HTTPException(503, "recovery in progress")
     if not s.image_path.exists():
         raise HTTPException(503, "image not seeded yet")
-    return {"ready": True, "version": s.version()}
+    return {"ready": True, "version": s.version(),
+            "image_verified": getattr(s, "image_verified", False)}
 
 
 @app.get("/image/info")
@@ -224,6 +227,8 @@ def stats():
     s = _require_store()
     out = s.rw.stats()
     out["version"] = s.version()
+    out["image_write_bytes"] = s.image_write_bytes
+    out["image_verified"] = s.image_verified
     out.update(s.disk_gauge())
     return out
 

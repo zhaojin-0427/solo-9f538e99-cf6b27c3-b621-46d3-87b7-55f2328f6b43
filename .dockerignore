@@ -4,3 +4,5 @@ data
 scripts
 drill_results.json
 REPORT.md
+.incident-tests
+logs

@@ -120,9 +120,11 @@ docker compose kill -s SIGKILL app   # 强停（演练）
 docker compose up -d                 # 原卷重启 → 启动恢复
 python3 scripts/drill.py --mode compose   # 有 docker 的环境一键复演
 python3 scripts/drill.py                  # 无 docker 时原生复演（本报告数据来源）
+# 事故卷（缺 image.raw + 三笔事务）专项验证：
+python3 scripts/recover_incident.py      # 原生子进程复演 S1/S2/S3 + 145 MiB 预算
 ```
 
-`docker-compose.yml` 已经官方 Docker Compose v2.32.4 `config` 渲染校验通过。
+`docker-compose.yml` 已经官方 Docker Compose v2.32.4 `config` 渲染校验通过（本次修复后再次渲染 rc=0）。
 
 ## 4. 待补项
 
@@ -139,3 +141,80 @@ python3 scripts/drill.py                  # 无 docker 时原生复演（本报�
 7. **恢复时延**：恢复期间 `/readyz` 不就绪；undo 越大回滚越久，未测 GB 级 undo 的就绪延迟。
 8. **卷外日志**：容器 stdout 日志（docker json-file）在卷外未计入预算；卷内应用日志已计入。
 9. **测量可移植性**：实占按 `st_blocks×512` 计，overlayfs/zfs/压缩文件系统上口径会有差异。
+
+## 5. 事故卷恢复：唯独缺少 image.raw（三笔事务）
+
+### 5.1 事故形态与基线缺口
+
+质检员从备份恢复数据卷，卷内唯独没有 `image.raw`；`meta.db`/`wal/undo-<tx3>.bin`
+保留着原崩溃现场：tx1、tx2 均已 `done`（版号 2，两笔遮罩的并集即
+`46092ce2…ca60`），tx3 的矩形与旧框部分重叠，首框落盘并 fsync 后服务被 SIGKILL
+（db 停在 `applying`，undo 日志持久）。
+
+基线代码在该卷上的症状正是任务描述的现象：Compose 的一次性 `seed` 服务发现
+`image.raw` 缺失会用确定性链**重新生成 pristine 图**；随后启动恢复只处理 tx3
+回滚，**没有任何路径重放 tx1/tx2 这两笔已确认遮罩**。于是 `/readyz` 报就绪、
+`GET /image` 响应头仍是 `X-Image-Version: 2`，但旧框像素全部露出。
+
+### 5.2 修复设计（`app/core.py` / `app/seed.py` / `app/main.py`）
+
+1. **启动先对账图像，再解析事务**（`MaskStore._reconcile_image`，在
+   `recover()` 第 2 步、流量前同步完成；lifespan 阻塞启动，恢复期间端口不提供
+   任何响应，因此不可能发出半成品或受理新遮罩）。
+2. **缺图重建**：权威目标 = `app.seed` 的 SHA-256 确定性 tile 链生成的 pristine
+   底图 + `meta.db` 中全部 `committed/done` 事务（按 `created_at,rowid` 排序）
+   的矩形置零。`_target_tile` 按 1 MiB tile（每 tile 64 行）在内存中置零对应
+   字节跨度，直接 `open(image.raw,"wb")` **就地写满 128 MiB**，边写边算
+   SHA-256，末尾 `fsync(file)+fsync(目录)`。不产生第二个 128 MiB 临时文件，
+   这是 145 MiB 预算的关键。重建结果与“第二笔确认时”逐字节相同（实测
+   `46092ce2…ca60`）。
+3. **清单与零写重启**：`meta.db` 新增 `meta_kv` 表，存 `image_manifest`
+   （`base=seed-chain-v1`、`version`、对 `[{txid,rects}]` 的 SHA-256
+   指纹、图像 SHA-256）。启动时若清单版本/指纹匹配且文件尺寸=128 MiB、
+   只读哈希与清单一致，则走快速路径：**只以 O_RDONLY 读图像做校验，不打开
+   写句柄**，`/stats.image_write_bytes` 该进程内为 0。每次遮罩 `done` 后也会
+    best-effort 刷新清单，使确认后强停的卷重启同样走快速路径。
+4. **任意点强停均安全、可重复**：重建是纯确定性、幂等的；写到一半被杀只留下
+   前缀/截断文件且清单未提交，下次启动检测到尺寸/哈希/清单不符即整体重建。
+   新增环境变量 `MASK_RECOVERY_CRASH_AT`（`recover_start` /
+   `recon_after_tile_1` / `recon_after_write` / `recon_after_manifest`）可在
+   恢复各阶段注入 SIGKILL；原有 `/_test/arm` 的 `mid_apply`/`after_commit`
+   崩溃点不变。
+5. **事务解析与重建不变量衔接**：重建后的图像就是“最后一笔已确认版本”，亦即
+   未提交 tx3 提交前的图像——tx3 的 undo 正是那时按其矩形读出的字节。恢复时
+   先 `_parse_undo` 校验每条 blob 的 SHA-256；若 blob 与重建图像对应区域
+   逐字节相等（本事故路径），直接删除 undo、置 `rolledback`，**不再写 RAW**；
+   不一致（如普通部分落盘现场）才回退到经典字节写回 rollback。
+   `committed` 分支保持幂等重做 + checkpoint → `done`。无 undo 的 pending
+   事务在重建权威图像下直接判 `rolledback`（不再误判 `failed`）。
+6. **seed 感知恢复卷**：`image.raw` 缺失但 `meta.db` 存在时，`app.seed`
+   只确保两份遮罩样例存在后退出 0，不生成底图、不改写 `seed_meta.json`，
+   把重建交给应用恢复；无 `meta.db` 的全新卷仍按原逻辑播种。
+7. `/readyz` 增加 `ready`/`image_verified` 字段；`/stats` 增加
+   `image_write_bytes`（本进程对 RAW 的逻辑写入字节数）。
+
+### 5.3 实测结果（本机原生子进程，依赖版本与 Dockerfile 锁定一致）
+
+验证脚本 `scripts/recover_incident.py`（结果写 `logs/incident_results.json`）：
+
+| 场景 | 过程 | 结果 |
+|---|---|---|
+| S1 普通恢复 + 零写重启 | 建 tx1(RA)/tx2(RB)→done(v1/v2)；tx3 两矩形与旧框重叠，`mid_apply` 首框落盘后 SIGKILL（undo 4,194,460 B）；删 `image.raw`；启动恢复；再普通重启（图像 chmod 0444） | 恢复 3.53 s；`/image` 下载 134,217,728 B 与独立构造的 v2 目标文件**逐字节相等**，sha=`46092ce2…ca60`，`X-Image-Version: 2`；原 txid 查询 done/done/rolledback；wal 清空；重启 `image_write_bytes=0` 且 mtime/ctime 不变、只读图像下恢复成功 |
+| S2 重建中途强停 | `MASK_RECOVERY_CRASH_AT=recon_after_tile_1` 启动 → 首个 1 MiB tile 后 SIGKILL，留下 1 MiB 残缺图；轮询期间无任何 `/readyz` 200；同卷再次启动 | 再次恢复后图像=v2、三笔状态正确、undo 清理 |
+| S3 清单后强停 | `recon_after_manifest` 杀在清单持久化之后、tx3 解析之前（db 仍 applying）；同卷重启 | 清单 v2/sha 正确；重启走清单快速路径 `image_write_bytes=0`，tx3→rolledback |
+
+磁盘实占（`st_blocks×512` 遍历卷内全部文件，**排除两份 `mask_sample_*.bin`**，
+2 ms 采样峰值）：
+
+- S1–S3（tx3 undo ≈ 4 MiB）：峰值 **132.082 MiB ≤ 145 MiB**；
+- 追加压力场景：tx3 改为两个 2048×1024 矩形（undo=8,388,764 B，与阶段 B 同形、
+  均与旧框部分重叠），峰值 **136.082 MiB ≤ 145 MiB**（余量约 9 MiB；图像本身
+  128.004 MiB，其余为 undo/meta.db/logs/seed_meta）。
+
+回归：`scripts/drill.py` 四阶段 A–D 全部退出 0，新数据峰值仍为 8.00 MiB
+（预算 17 MiB），交错下载一致性、B 回滚、C 确认后强停保留新版、D commit 后
+重做均未回归。`docker-compose.yml` 经官方 Compose v2.32.4 `config` 渲染 rc=0。
+本 Agent 沙箱无 docker 守护进程与 socket，未实际执行 `docker compose up`；
+容器内运行的是同一份 `app/` 代码、同一套锁定依赖与同样的 `python -m uvicorn` /
+`python -m app.seed` 命令，进程级 SIGKILL 与 `compose kill -s SIGKILL` 等价；
+在具备 Docker 的评测环境中 `docker compose up -d --build` 即可复现上述流程。

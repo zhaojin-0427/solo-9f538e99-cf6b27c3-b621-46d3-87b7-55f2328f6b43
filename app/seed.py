@@ -53,17 +53,31 @@ def main() -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
 
     image = data_dir / "image.raw"
-    if not image.exists():
-        _write_atomic(image, IMG_SIZE, _tile)
-        print(f"seeded {image} ({IMG_SIZE} bytes)")
-    else:
-        print(f"kept existing {image}")
+    meta_db = data_dir / "meta.db"
 
+    # The two 4 MiB reference mask payloads are always ensured (small, and
+    # excluded from the recovery disk budget).
     for n in (1, 2):
         sample = data_dir / f"mask_sample_{n}.bin"
         if not sample.exists():
             _write_atomic(sample, MASK_SAMPLE_SIZE, lambda i: b"\x00" * TILE)
             print(f"seeded {sample} ({MASK_SAMPLE_SIZE} bytes)")
+
+    if image.exists():
+        print(f"kept existing {image}")
+    elif meta_db.exists():
+        # Restored volume missing only image.raw while the transaction journal
+        # is present.  Regenerating the pristine base here would hide the
+        # confirmed masks (the API would label version N while masked pixels
+        # were exposed).  The app's startup recovery reconstructs the exact
+        # latest confirmed RAW from the deterministic tile chain plus the
+        # confirmed tx rects, in place and within the 145 MiB volume budget.
+        print(f"{image} missing but {meta_db.name} present; "
+              f"leaving image reconstruction to app startup recovery")
+        return
+    else:
+        _write_atomic(image, IMG_SIZE, _tile)
+        print(f"seeded {image} ({IMG_SIZE} bytes)")
 
     h = hashlib.sha256()
     with open(image, "rb") as f:
